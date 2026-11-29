@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050a14">
+<title>심연 다이브</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade descent, pixel CRT, a bit goofy
+   IDEA: one continuous dive — a tall sea you sink through, 2px per metre
+   PICTURE: pixel krill falling past tier lines, a depth ruler on the right
+   COLOUR and TYPE: abyss #050a14, cyan #4de3ff, pink #ff5d8f, gold #ffd166; VT323 + Galmuri
+   LAYOUT: full-screen stage, HUD pods on top, prompt card in the water, input dock at bottom */
+@font-face{font-family:Galmuri;src:url(Galmuri11.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Galmuri;src:url(Galmuri11-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:dark;--bg:#050a14;--ink:#e8f1ff;--cy:#4de3ff;--pk:#ff5d8f;--gd:#ffd166;--mu:#7d93b8;--bd:#1b3050;--px:"VT323",Galmuri,monospace;--kr:Galmuri,"Noto Sans KR",monospace;--snap:cubic-bezier(.2,1.5,.4,1);--io:cubic-bezier(.65,0,.35,1);--out:cubic-bezier(.2,.8,.3,1);
+--t0:#8fa3c4;--t1:#ff9f43;--t2:#4de3ff;--t3:#ff5252;--t4:#9d7bff;--t5:#ffd166;--tm:#5b6b86}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg)}
+body{color:var(--ink);font:16px/1.35 var(--kr);overflow:hidden;-webkit-font-smoothing:none;touch-action:manipulation}
+img.px{image-rendering:pixelated;display:block}
+button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:0;color:var(--bg);background:var(--cy);min-height:48px;padding:10px 18px;box-shadow:0 0 0 3px var(--bg),0 4px 0 3px #1d7f94;letter-spacing:.04em}
+button:active{transform:translateY(2px)}
+button.pk{background:var(--pk);box-shadow:0 0 0 3px var(--bg),0 4px 0 3px #7d1d3c}
+button.gh{background:#0b1526e6;color:var(--ink);box-shadow:0 0 0 2px var(--bd)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gd);outline-offset:4px}
+[hidden]{display:none!important}
+
+.stage{position:fixed;inset:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.rays{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(113deg,#0000 34%,#96cdff16 37.5%,#0000 42%),linear-gradient(104deg,#0000 55%,#96cdff0f 58%,#0000 62.5%),linear-gradient(119deg,#0000 70%,#b4dcff0d 73%,#0000 77%);animation:rays 34s ease-in-out infinite alternate}
+.world{position:absolute;left:0;right:0;top:0;height:0;will-change:transform}
+.dim{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1.2s}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,#0000 55%,#02050bb3 100%)}
+.edge{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 18px #ff5d8f99;z-index:20}
+.edge.on{animation:throb .55s var(--io) infinite}
+.flash{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:21}
+.crt{position:absolute;inset:0;pointer-events:none;z-index:22;opacity:0;background:repeating-linear-gradient(0deg,#0000 0 2px,#e8f1ff 2px 3px)}
+.crt.zap{animation:zap .35s steps(3)}
+
+/* surface */
+.surface{position:absolute;left:0;right:0;top:-262px;display:grid;justify-items:center;text-align:center;gap:10px;padding:0 16px}
+.title{font-family:var(--kr);font-weight:700;letter-spacing:.06em;color:#e8f1ff;text-shadow:-4px 3px #ff5d8f,4px -3px #4de3ffd9,0 0 30px #4de3ff59;font-size:clamp(70px,22vw,120px);line-height:.95;animation:flicker 5s step-end infinite}
+.title span{display:inline-block;animation:bobl 3.2s ease-in-out infinite}
+.tagline{font-family:var(--px);font-size:22px;letter-spacing:.3em;color:#0b2a44}
+.subline{font-size:14px;color:#123a5e;font-weight:700}
+.sbtns{display:grid;gap:14px;width:min(320px,100%);margin-top:16px}
+.howto{font-size:14px;color:#cfe8ff;text-decoration:underline;background:none;box-shadow:none;min-height:36px;color:#0b2a44}
+
+.amb{position:absolute;font-family:var(--px);font-size:16px;color:#7d93b866;letter-spacing:.06em;white-space:nowrap;pointer-events:none}
+.amb.L{left:14px}.amb.R{right:60px;text-align:right}
+.amb.major{color:#7d93b8bb;font-size:20px;letter-spacing:.16em}
+.amb .kr{font-family:var(--kr);font-size:12px}
+.amb.major .kr{font-size:14px;font-weight:700}
+
+.card{position:absolute;left:12px;right:62px;background:#101d33ed;padding:16px 18px 14px;box-shadow:0 0 0 3px #4de3ff40,0 0 50px #0009,inset 0 0 34px #050a1499;animation:cardin .7s var(--snap) backwards;z-index:3}
+.card:after,.landed:after,.pod:after,.panel:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.06;background:repeating-linear-gradient(0deg,#0000 0 2px,#e8f1ff 2px 3px)}
+.card.gone{animation:cardgone .6s ease-in forwards}
+.rnd{font-family:var(--px);color:var(--pk);letter-spacing:.3em;font-size:18px}
+.prompt{margin:4px 0 8px;font-weight:700;font-size:clamp(24px,7vw,34px);line-height:1.12;text-shadow:0 0 16px #e8f1ff40,2px 0 #ff5d8f2e,-2px 0 #4de3ff2e;text-wrap:balance}
+.hint{font-family:var(--px);color:var(--mu);letter-spacing:.12em;font-size:17px}
+.hint.kr{font-family:var(--kr);font-size:13px;letter-spacing:0}
+.hint.bad{color:var(--pk)}
+.appeal{margin-top:8px;min-height:34px;padding:4px 10px;font-size:13px;background:#0b1526;color:var(--gd);box-shadow:0 0 0 1px #ffd16666}
+
+.tierline{position:absolute;left:8px;right:54px;height:0;border-top:2px dashed #7d93b85c;z-index:2;transition:opacity .5s}
+.tierline .tag{position:absolute;right:0;top:-22px;display:flex;align-items:center;gap:6px;color:#7d93b8cc;font-size:13px;white-space:nowrap}
+.tierline .tag b{font-family:var(--px);font-weight:400;font-size:16px;letter-spacing:.08em}
+.tierline .tag img{width:20px;height:20px;opacity:.55}
+.tierline.passed{border-top-color:var(--tc);box-shadow:0 0 16px var(--tc);animation:lineflash .6s ease-out}
+.tierline.passed .tag{color:var(--tc);text-shadow:0 0 9px var(--tc)}
+.tierline.passed .tag img{opacity:1}
+
+.landed{position:absolute;left:12px;right:62px;z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center;padding:14px 16px;background:#0b1526e0;box-shadow:0 0 0 3px var(--tc),0 0 40px color-mix(in srgb,var(--tc) 40%,transparent),inset 0 0 30px #050a14;animation:bloom .55s cubic-bezier(.2,.9,.3,1.2) both}
+.landed .icon{width:64px;height:64px;grid-row:span 4}
+.landed .tname{font-family:var(--kr);font-weight:700;font-size:24px;color:var(--tc);text-shadow:0 0 12px var(--tc)}
+.landed .tans{font-weight:700;font-size:18px}
+.landed .tpts{font-family:var(--px);font-size:19px;color:var(--gd);letter-spacing:.06em}
+.landed .tpts b{font-weight:400}
+.landed .tsub{color:#b9c9e4;font-size:13px}
+.landed.miss .tname{color:var(--mu);text-shadow:none}
+.landed .more{grid-column:1/-1;margin-top:10px;display:grid;gap:4px;font-size:13px;border-top:1px dashed #7d93b840;padding-top:8px}
+.landed .more div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px}
+.landed .more b{color:var(--c)}
+.landed .more span{color:#b9c9e4}
+.gem{min-height:28px;padding:2px 8px;font-size:12px;background:none;color:var(--gd);box-shadow:0 0 0 1px #ffd16680}
+
+.hud{position:absolute;top:0;left:0;right:0;z-index:12;display:flex;justify-content:space-between;align-items:stretch;gap:8px;max-width:720px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) 10px 0;transition:opacity .5s,transform .6s var(--snap)}
+.hud.off{opacity:0;transform:translateY(-30px);pointer-events:none}
+.pod{position:relative;background:#0b1526d9;box-shadow:0 0 0 2px var(--bd);padding:5px 10px 4px;min-width:96px}
+.pod .label{font-family:var(--px);font-size:14px;color:var(--mu);letter-spacing:.2em}
+.dep{font-family:var(--px);color:var(--cy);text-shadow:0 0 12px #4de3ff8c;font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+.sc{font-family:var(--px);color:var(--pk);text-shadow:0 0 12px #ff5d8f80;font-size:28px;line-height:1;text-align:right}
+.scpod{text-align:right}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.dots{display:flex;gap:5px}
+.dots i{width:9px;height:9px;background:#1b3050;box-shadow:0 0 0 1px #0b1526}
+.dots i.on{background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.dots i.hit{background:var(--c)}
+.cnt{font-family:var(--px);color:var(--mu);letter-spacing:.2em;font-size:15px}
+.crank{animation:crank .12s var(--snap)}
+.slam{animation:slam .5s var(--snap)}
+
+.mascot{position:absolute;left:0;top:0;width:64px;height:64px;z-index:11;cursor:pointer;will-change:transform}
+.mascot .halo{position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,#ffedaab8 0%,#ffd1664d 42%,#ffc45400 72%);opacity:0;transform:scale(.8)}
+.mascot.gold .halo{opacity:.6;animation:goldb 2.6s var(--io) infinite}
+.mascot img{width:100%;height:100%;filter:drop-shadow(0 0 12px #ff5d8f73);animation:swim 2.6s var(--io) infinite}
+.mascot.gold img{filter:drop-shadow(0 0 12px #ffd166b0)}
+.mascot img.chomp{animation:chomp .9s cubic-bezier(.3,.1,.3,1)}
+.mascot img.roll{animation:roll .95s cubic-bezier(.3,.1,.3,1)}
+.mascot img.dart{animation:dart .85s var(--io)}
+.mascot img.jet{animation:jet 1s var(--io)}
+.mascot img.punch{animation:punch .7s linear}
+.mascot img.celebrate{animation:loop 1.2s var(--io)}
+.mascot img.faint{animation:faint 2.3s var(--out) forwards}
+.mascot img.sad{animation:sad 2.8s var(--io) infinite}
+.blub{position:absolute;left:44px;top:-22px;font-family:var(--px);font-size:20px;color:var(--bc,var(--pk));text-shadow:0 0 9px var(--bc,var(--pk));opacity:0;white-space:nowrap;pointer-events:none}
+.blub.go{animation:blub 1.1s ease-out}
+
+.dock{position:absolute;left:0;right:0;bottom:0;z-index:14;padding:10px 12px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0b152600,#050a14eb 30%);max-width:720px;margin:0 auto}
+.timer{height:8px;background:#0b1526;box-shadow:0 0 0 2px var(--bd);margin:0 2px 10px;overflow:hidden}
+.timer i{display:block;height:100%;width:100%;background:var(--cy);box-shadow:0 0 10px var(--cy)}
+.timer.low i{background:var(--pk);box-shadow:0 0 10px var(--pk)}
+.irow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+input{font:inherit;font-size:20px;color:var(--ink);caret-color:var(--pk);background:#0b1526e6;border:2px solid var(--bd);border-radius:0;padding:9px 10px 7px;width:100%;min-height:50px}
+input:focus{border-color:var(--cy);outline:none}
+.jolt{animation:jolt .4s linear}
+.nextw{display:flex;justify-content:center;animation:risein .5s var(--snap) backwards}
+.nextw button{min-width:240px;font-family:var(--kr)}
+
+.modal{position:absolute;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:#02050bb3;overflow:auto}
+.panel{position:relative;width:min(520px,100%);background:#101d33f2;box-shadow:0 0 0 3px #4de3ff40,0 0 60px #000c;padding:18px;max-height:calc(100vh - 40px);overflow:auto}
+.panel h2{margin:0 0 4px;font-family:var(--px);font-weight:400;font-size:26px;letter-spacing:.24em;color:var(--pk)}
+.fathom{display:flex;align-items:center;gap:10px;color:var(--mu);font-family:var(--px);letter-spacing:.16em;font-size:16px;margin:12px 0 8px}
+.fathom:after{content:"";flex:1;border-top:1px dashed #7d93b85c}
+.tiers{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tiers li{display:grid;grid-template-columns:30px 84px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
+.tiers img{width:30px;height:30px}
+.tiers b{color:var(--c)}
+.tiers em{font-style:normal;font-family:var(--px);font-size:18px;color:var(--mu)}
+.big{font-family:var(--px);font-size:clamp(64px,20vw,96px);line-height:.9;color:var(--cy);text-shadow:-3px 2px #ff5d8f88,0 0 24px #4de3ff8c}
+.verdict{display:flex;align-items:center;gap:10px;margin:8px 0}
+.verdict img{width:40px;height:40px}
+.log{display:grid}
+.log div{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-top:1px dashed #7d93b840;font-size:14px}
+.log img{width:24px;height:24px}
+.log .q{display:block;color:var(--mu);font-size:12px}
+.log .p{font-family:var(--px);font-size:18px;color:var(--gd)}
+.share{white-space:pre-wrap;background:#050a14;box-shadow:0 0 0 2px var(--bd);padding:10px 12px;font-size:15px;margin:12px 0}
+.pbtns{display:grid;gap:14px;margin-top:6px}
+.boot{position:fixed;inset:0;z-index:60;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:12px;transition:opacity .5s}
+.boot.out{opacity:0;pointer-events:none}
+.boot img{width:64px;height:64px;animation:bootbob 2.4s var(--io) infinite;filter:drop-shadow(0 0 12px #ff5d8f73)}
+.boot p{margin:0;font-family:var(--kr);color:var(--mu);letter-spacing:.2em;font-size:14px}
+.note{font-size:12px;color:var(--mu);margin:10px 0 0}
+
+@keyframes rays{0%{opacity:.75;transform:translate(-3%)}to{opacity:1;transform:translate(3%)}}
+@keyframes throb{0%,to{opacity:.35}50%{opacity:1}}
+@keyframes zap{0%{opacity:.14}50%{opacity:.05}to{opacity:0}}
+@keyframes flicker{0%,93%,95.5%,to{opacity:1}93.6%{opacity:.7}94.4%{opacity:.94}95%{opacity:.62}}
+@keyframes bobl{50%{transform:translateY(-6px)}}
+@keyframes cardin{0%{opacity:0;transform:translateY(46px) scale(.92)}}
+@keyframes cardgone{to{opacity:0;filter:blur(2px);transform:translateY(-28px) scale(.9)}}
+@keyframes lineflash{0%{box-shadow:0 0 40px var(--tc)}}
+@keyframes bloom{0%{opacity:0;filter:brightness(2.5);transform:scale(.6)}60%{opacity:1;transform:scale(1.06)}to{opacity:1;filter:none;transform:scale(1)}}
+@keyframes crank{0%{transform:translateY(-3px)}}
+@keyframes slam{35%{color:#ffd166;text-shadow:0 0 26px #ffd166e6;transform:scale(1.4) rotate(-2deg)}}
+@keyframes swim{0%,to{transform:translateY(0) rotate(-4deg) scaleX(1)}25%{transform:translateY(-7px) rotate(2deg) scaleX(.96)}50%{transform:translateY(-2px) rotate(5deg)}75%{transform:translateY(-9px) rotate(-2deg) scaleX(.97)}}
+@keyframes chomp{22%{transform:translate(-7px) scale(.9) rotate(7deg)}42%{transform:translate(11px) scale(1.24) rotate(-9deg)}58%{transform:translate(5px) scale(1.02) rotate(-2deg)}74%{transform:translate(9px) scale(1.18) rotate(-7deg)}}
+@keyframes roll{to{transform:rotate(720deg)}}
+@keyframes dart{28%{transform:translate(36px) scaleX(1.15) rotate(7deg)}50%{transform:translate(44px) scaleX(-1) rotate(-5deg)}78%{transform:translate(-8px) scaleX(-1.08) rotate(3deg)}}
+@keyframes jet{24%{transform:translateY(8px) scale(1.28,.68)}52%{transform:translateY(-48px) scale(.8,1.32) rotate(-7deg)}76%{transform:translateY(-20px) scale(1.05,.95) rotate(4deg)}}
+@keyframes punch{26%{transform:translate(9px) rotate(10deg) scale(.94,1.05)}34%{transform:translate(-22px) rotate(-9deg) scale(1.12,.92)}44%{transform:translate(-18px) rotate(-6deg) scale(1.05,.97)}68%{transform:translate(4px) rotate(3deg)}}
+@keyframes loop{30%{transform:translate(20px,-40px) rotate(180deg) scale(1.2)}60%{transform:translate(30px,-10px) rotate(320deg)}to{transform:rotate(360deg)}}
+@keyframes faint{25%{transform:rotate(96deg) translateY(5px)}to{opacity:.65;transform:rotate(178deg) translateY(-60px)}}
+@keyframes sad{0%,to{transform:rotate(24deg) translateY(2px)}50%{transform:rotate(30deg) translateY(9px)}}
+@keyframes blub{0%{opacity:0;transform:translateY(6px)}20%{opacity:1}to{opacity:0;transform:translateY(-18px)}}
+@keyframes goldb{50%{transform:scale(1)}}
+@keyframes jolt{20%{transform:translate(-8px)}45%{transform:translate(7px)}70%{transform:translate(-4px)}88%{transform:translate(2px)}}
+@keyframes risein{0%{opacity:0;transform:translateY(30px)}}
+@keyframes bootbob{0%,to{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
+@media(min-width:720px){.card,.landed{left:calc(50% - 280px);right:auto;width:500px}.tierline{left:calc(50% - 360px);right:auto;width:680px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+</style>
+</head>
+<body>
+<div class="boot" id="boot"><img class="px" src="img/krill.png" alt=""><p>가라앉는 중…</p></div>
+<div class="stage" id="stage">
+  <canvas id="sea"></canvas>
+  <div class="rays" id="rays"></div>
+  <div class="dim" id="dim"></div>
+  <div class="world" id="world">
+    <div class="surface" id="surface">
+      <div class="title" aria-label="심연"><span>심</span><span style="animation-delay:.18s">연</span></div>
+      <div class="tagline" id="tagline">THE DAILY DIVE</div>
+      <div class="subline">7문제 · 문제당 25초 · 드문 답일수록 더 깊이</div>
+      <div class="sbtns">
+        <button id="dailyBtn" class="pk">오늘의 다이브 #1</button>
+        <button id="freeBtn" class="gh">무제한 다이브 ∞</button>
+        <button id="howBtn" class="howto">어떻게 하나요?</button>
+      </div>
+    </div>
+  </div>
+  <canvas id="fore"></canvas>
+  <div class="vig"></div>
+  <div class="edge" id="edge"></div>
+  <div class="flash" id="flash"></div>
+  <div class="hud off" id="hud">
+    <div class="pod"><div class="label">DEPTH</div><div class="dep" id="dep">0m</div></div>
+    <div class="mid"><div class="dots" id="dots"></div><div class="cnt" id="cnt">SURFACE</div></div>
+    <div class="pod scpod"><div class="label">SCORE</div><div class="sc" id="sc">0</div></div>
+  </div>
+  <div class="mascot" id="mascot" title="크릴"><div class="halo"></div><img class="px" id="mimg" src="img/krill.png" alt="크릴"><span class="blub" id="blub">뽀글!</span></div>
+  <div class="dock" id="dock" hidden>
+    <div id="askBar">
+      <div class="timer" id="timer"><i id="tbar"></i></div>
+      <div class="irow">
+        <input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="답을 입력하세요" enterkeyhint="send" aria-label="답" maxlength="40">
+        <button id="go" class="pk">잠수</button>
+      </div>
+    </div>
+    <div class="nextw" id="nextBar" hidden><button id="next">다음 문제 ↓</button></div>
+  </div>
+  <div class="crt" id="crt"></div>
+  <div class="modal" id="howModal" hidden>
+    <div class="panel">
+      <h2>HOW TO DIVE</h2>
+      <p style="margin:6px 0 0">문제마다 정답을 하나 쓰세요. 정답이면 뭐든 인정되지만, 남들이 잘 안 떠올리는 답일수록 크릴이 더 깊이 가라앉아요. 1점 = 10m, 문제당 25초. 목록에 없는 답은 시간 안에 다시 써도 돼요.</p>
+      <p class="fathom">TIERS</p>
+      <ul class="tiers" id="tierList"></ul>
+      <p class="note">krillion.io를 한국어로 옮긴 팬메이드 버전이에요. 답안 목록과 희귀도는 직접 큐레이션했어요. 글꼴: 갈무리, VT323 (SIL OFL).</p>
+      <div class="pbtns"><button id="howClose">알겠어요</button></div>
+    </div>
+  </div>
+  <div class="modal" id="endModal" hidden>
+    <div class="panel">
+      <h2 id="endTitle">DIVE COMPLETE</h2>
+      <div class="big" id="endDepth"></div>
+      <div class="verdict" id="verdict"></div>
+      <div class="share" id="shareText"></div>
+      <div class="pbtns"><button id="copy" class="pk">결과 복사하기</button></div>
+      <p class="fathom">LOG</p>
+      <div class="log" id="log"></div>
+      <div class="pbtns" style="margin-top:14px"><button id="again">무제한 다이브 ∞</button><button id="homeBtn" class="gh">수면으로</button></div>
+    </div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+{
+// ---------- tiers ----------
+const T=[
+ {id:'plankton',n:'플랑크톤',pt:10,c:'#8fa3c4',img:'img/t0.png',e:'🫧',d:'누구나 제일 먼저 외치는 답.',fx:'chomp'},
+ {id:'tooclever',n:'잔머리',pt:15,c:'#ff9f43',img:'img/t1.png',e:'🤡',d:'"아무도 모르겠지?" 하고 다들 고르는 답.',fx:'roll'},
+ {id:'schooler',n:'멸치떼',pt:30,c:'#4de3ff',img:'img/t2.png',e:'🐟',d:'무난하게 떼 지어 헤엄치는 답.',fx:'dart'},
+ {id:'rare',n:'희귀종',pt:60,c:'#ff5252',img:'img/t3.png',e:'🦑',d:'진짜로 드문 답. 잘 낚았어요.',fx:'jet'},
+ {id:'deepcut',n:'심해어',pt:85,c:'#9d7bff',img:'img/t4.png',e:'🏮',d:'진짜 마니아의 답. 여기까지 오는 사람은 드물어요.',fx:'punch'},
+ {id:'krillion',n:'백만분의 크릴',pt:100,c:'#ffd166',img:'img/krill-gold.png',e:'🌟',d:'문제마다 단 하나, 골라둔 보석 같은 답.',fx:'celebrate'}
+];
+const SELF={n:'자진 인정',pt:30,c:'#7d93b8',img:'img/t2.png',e:'✋',d:'목록엔 없지만 맞다고 인정한 답.',fx:'dart'};
+const BANDS=[[0,0,'플랑크톤. 바다는 아직 한참 남았어요.'],[151,2,'멸치떼. 무리 지어 잘 헤엄쳤어요.'],[251,3,'희귀종. 수온약층 아래까지 왔어요.'],[351,4,'심해어. 진짜 깊은 다이브.'],[450,5,'백만분의 크릴. 해구 바닥 주민. 말도 안 돼요.']];
+const AMB=[[60,'빛이 흐려지기 시작해요','L'],[200,'햇빛이 거의 끊기는 깊이','R'],[332,'스쿠버 다이빙 세계 기록 — 332m','R'],[385,'향유고래가 사냥하는 깊이','L'],[535,'황제펭귄이 잠수하는 깊이','R'],[660,'수압: 수면의 약 67배','L'],[800,'관해파리가 떠다니는 곳','R'],[1040,'자정대 · MIDNIGHT ZONE','L',1],[1240,'아귀의 영역','R'],[1550,'향유고래와 대왕오징어가 싸우는 곳','L'],[1850,'대왕오징어의 영역','R'],[2150,'남극하트지느러미오징어 눈 = 축구공 크기','L'],[2500,'수온 2°C, 완전한 어둠','R'],[3000,'심해저대 · ABYSSAL ZONE','L',1],[3800,'타이타닉호가 잠든 깊이 — 3,800m','R'],[4400,'첨치가 바닥을 순찰해요','L'],[4900,'심해 평원이 펼쳐져요','R'],[5500,'대부분의 잠수정이 못 버티는 깊이','L'],[6000,'초심해대 · HADAL ZONE','R',1],[6500,'이름은 하데스에서 따왔어요','L'],[7000,'해구 바닥 — 완벽한 다이브는 여기서 끝나요','R',1]];
+const STOPS=[[-200,[129,203,232]],[0,[143,208,240]],[1,[29,85,128]],[150,[18,58,94]],[350,[11,21,38]],[800,[8,16,32]],[1400,[5,10,20]],[2600,[3,7,15]],[5200,[2,5,11]],[9000,[1,3,8]]];
+const P=window.SIMYEON_P;
+
+// ---------- matching ----------
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean=s=>s.toLowerCase().normalize('NFC').replace(/[\s.,!?·~\-_()'"’‘“”:;\/\\]/g,'');
+const GEN=['입니다','이에요','예요','이요','요','임','!'];
+function strip(s,x){for(const g of GEN)if(s.length>g.length+1&&s.endsWith(g)){s=s.slice(0,-g.length);break}if(x)for(const suf of x)if(s.length>suf.length&&s.endsWith(suf))return s.slice(0,-suf.length);return s}
+function jamo(s){let o='';for(const ch of s){const c=ch.charCodeAt(0)-0xAC00;if(c>=0&&c<11172){o+=String.fromCharCode(0x1100+Math.floor(c/588),0x1161+Math.floor(c%588/28));if(c%28)o+=String.fromCharCode(0x11A7+c%28)}else o+=ch}return o}
+function lev(a,b,max){if(Math.abs(a.length-b.length)>max)return 99;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];let mn=i;for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));if(c[j]<mn)mn=c[j]}if(mn>max)return 99;p=c}return p[b.length]}
+for(const pr of P){pr.map=new Map();pr.ex=[];pr.t.forEach((str,ti)=>{pr.ex[ti]=[];if(!str)return;for(const ent of str.split(',')){const al=ent.split('/').map(a=>a.trim()).filter(Boolean);if(!al.length)continue;pr.ex[ti].push(al[0]);for(const a of al){const raw=clean(a);for(const k of new Set([raw,strip(raw,pr.x)]))if(k&&!pr.map.has(k))pr.map.set(k,{ti,disp:al[0],j:jamo(k)})}}})}
+function judge(pr,input){
+  const raw=clean(input);if(!raw)return null;
+  const k=strip(raw,pr.x);
+  if(pr.map.has(raw))return pr.map.get(raw);
+  if(pr.map.has(k))return pr.map.get(k);
+  // 오타 보정 (자모 단위)
+  const j=jamo(k);const lim=j.length>=14?3:j.length>=9?2:j.length>=4?1:0;
+  if(lim){let best=null,bd=99;for(const v of pr.map.values()){if(v.j.length<4)continue;const d=lev(j,v.j,lim);if(d<bd||(d===bd&&best&&v.ti>best.ti)){bd=d;best=v}}if(bd<=lim)return best}
+  // 앞뒤로 말을 덧붙인 경우 (예: '농심신라면')
+  if(raw.length>=3){let best=null;for(const [key,v] of pr.map){if(key.length>=3&&(raw.includes(key)||k.includes(key))&&(!best||key.length>best.key.length))best={key,v}}if(best)return best.v}
+  return null;
+}
+
+// ---------- date / storage ----------
+const now=new Date();const ymd=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+const dayNo=Math.floor((new Date(ymd)-new Date('2026-11-29'))/864e5)+1;
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pick(r){const idx=[...P.keys()];for(let i=idx.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}return idx.slice(0,7)}
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const KEY='simyeon2-'+ymd;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- static UI ----------
+$('tierList').innerHTML=T.map(t=>`<li style="--c:${t.c}"><img class="px" src="${t.img}" alt=""><b>${t.n}</b><span>${t.d}</span><em>${t.pt}</em></li>`).join('');
+$('dots').innerHTML='<i></i>'.repeat(7);
+$('dailyBtn').textContent=`오늘의 다이브 #${dayNo}`;
+const world=$('world');
+AMB.forEach(([m,t,side,major])=>{const d=document.createElement('div');d.className=`amb ${side}${major?' major':''}`;d.style.top=(2*m-9)+'px';d.innerHTML=side==='L'?`── <span class="kr">${t}</span>`:`<span class="kr">${t}</span> ──`;world.appendChild(d)});
+setTimeout(()=>$('boot').classList.add('out'),reduce?0:900);
+
+// ---------- engine ----------
+const stage=$('stage'),sea=$('sea'),fore=$('fore'),S=sea.getContext('2d'),F=fore.getContext('2d');
+let W=0,H=0,DPR=1,cam=-150,tween=null,mode='intro';
+let mx=0,my=0,mr=0,krillD=0,tick0=performance.now();
+const snow=[];
+function resize(){W=stage.clientWidth;H=stage.clientHeight;DPR=Math.min(2,devicePixelRatio||1);for(const c of[sea,fore]){c.width=W*DPR;c.height=H*DPR}S.setTransform(DPR,0,0,DPR,0,0);F.setTransform(DPR,0,0,DPR,0,0);const n=Math.round(Math.min(90,W*H/5000));while(snow.length<n)snow.push({x:Math.random()*W,d:cam+Math.random()*H/2,r:Math.random()<.2?2:1,vx:(Math.random()-.5)*6,vd:2+Math.random()*4,a:.2+Math.random()*.5});snow.length=n}
+const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+const ey=d=>(d-cam)*2;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const easeIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const easeOut=t=>1-Math.pow(1-t,3);
+function colAt(d){for(let i=1;i<STOPS.length;i++){if(d<=STOPS[i][0]){const [d0,c0]=STOPS[i-1],[d1,c1]=STOPS[i];const t=(d-d0)/(d1-d0);return c0.map((v,k)=>Math.round(lerp(v,c1[k],Math.max(0,Math.min(1,t)))))}}return STOPS[STOPS.length-1][1]}
+function tweenCam(to,dur,ease,done){const from=cam,t0=performance.now();tween={step(now){const t=Math.min(1,(now-t0)/dur);cam=lerp(from,to,(ease||easeIO)(t));if(t>=1){tween=null;done&&done()}}};if(reduce||dur<=0){cam=to;tween=null;done&&done()}}
+let landing=null; // {from,to,t0,dur,lines,done}
+function frame(now){
+  const dt=Math.min(.05,(now-tick0)/1000);tick0=now;const t=now/1000;
+  if(tween)tween.step(now);
+  if(landing){const L=landing;const k=Math.min(1,(now-L.t0)/L.dur);const e=L.ease(k);krillD=lerp(L.from,L.to,e);cam=krillD-H*.42/2;
+    for(const ln of L.lines)if(!ln.passed&&krillD>=ln.d-1){ln.passed=true;ln.el.classList.add('passed');pop(W-90,ey(ln.d),ln.c,6)}
+    if(k>=1){landing=null;L.done()}}
+  world.style.transform=`translate3d(0,${(-cam*2).toFixed(1)}px,0)`;
+  // sea gradient
+  const top=colAt(cam),mid=colAt(cam+H/4),bot=colAt(cam+H/2);const g=S.createLinearGradient(0,0,0,H);g.addColorStop(0,`rgb(${top})`);g.addColorStop(.5,`rgb(${mid})`);g.addColorStop(1,`rgb(${bot})`);S.fillStyle=g;S.fillRect(0,0,W,H);
+  const wl=ey(0);if(wl>-10&&wl<H+10){S.fillStyle='#d8f0ff';for(let x=0;x<W;x+=8){const yy=wl+Math.round(Math.sin(x/22+t*2)*2);S.fillRect(x,yy,8,2)}S.fillStyle='#ffffff55';for(let x=0;x<W;x+=24)S.fillRect(x+((t*20)|0)%24,wl+4,10,2)}
+  // seabed at 7000m
+  const fl=ey(7000);if(fl<H){S.fillStyle='#0a1222';S.fillRect(0,fl+40,W,H);S.fillStyle='#16263f';for(let x=0;x<W;x+=12){const h=8+((x*7919)%23);S.fillRect(x,fl+40-h,12,h)}}
+  $('rays').style.opacity=String(Math.max(0,1-cam/260));
+  // marine snow
+  S.fillStyle='rgb(200,235,255)';
+  for(const p of snow){p.d+=p.vd*dt*.5;p.x+=p.vx*dt;if(p.x<0)p.x+=W;if(p.x>W)p.x-=W;let y=ey(p.d);if(y<-10){p.d=cam+H/2+Math.random()*20;y=ey(p.d)}if(y>H+10){p.d=cam-Math.random()*20;y=ey(p.d)}if(p.d<0)continue;S.globalAlpha=p.a;S.fillRect(p.x|0,y|0,p.r,p.r)}
+  S.globalAlpha=1;
+  // fore: particles + ruler
+  F.clearRect(0,0,W,H);
+  for(let i=sparks.length-1;i>=0;i--){const s=sparks[i];s.t+=dt;if(s.t>s.life){sparks.splice(i,1);continue}s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=40*dt;F.globalAlpha=1-s.t/s.life;F.fillStyle=s.c;F.fillRect(s.x-s.r/2,s.y-s.r/2,s.r,s.r)}
+  F.globalAlpha=1;
+  const rx=W-14;F.strokeStyle='rgba(125,147,184,.55)';F.lineWidth=2;F.font='15px VT323, monospace';F.textAlign='right';
+  const y0=Math.max(0,ey(0));if(y0<H){F.beginPath();F.moveTo(rx,y0);F.lineTo(rx,H);F.stroke()}
+  const youY=ey(G&&G.started?depthNow():-100);
+  for(let m=Math.max(0,10*Math.floor(cam/10));m<=cam+H/2;m+=10){const y=ey(m);if(y<-4||y>H+4)continue;const len=m%100===0?16:m%50===0?10:5;F.beginPath();F.moveTo(rx-len,y);F.lineTo(rx,y);F.stroke();if(m%100===0&&!(G&&G.started&&Math.abs(y-youY)<14)){F.fillStyle='rgba(125,147,184,.95)';F.fillText(m===0?'0m':'-'+m.toLocaleString()+'m',rx-len-5,y+4)}}
+  if(G&&G.started&&youY>-20&&youY<H+20){F.fillStyle='#ff5d8f';F.beginPath();F.moveTo(rx+4,youY);F.lineTo(rx+12,youY-5);F.lineTo(rx+12,youY+5);F.closePath();F.fill();F.strokeStyle='rgba(255,93,143,.85)';F.beginPath();F.moveTo(rx-20,youY);F.lineTo(rx+4,youY);F.stroke();F.font='14px VT323, monospace';F.fillText('YOU',rx-24,youY+4)}
+  // mascot target
+  let tx,ty,tr;
+  if(mode==='intro'){tx=W*.74;ty=ey(0)+150;tr=0}
+  else if(mode==='plunge'){tx=Math.min(W/2+120,W-60);ty=ey(krillD)-14;tr=24}
+  else if(mode==='landed'){tx=W*.16;ty=Math.min(ey(G.depth)-40,H*.3);tr=-8}
+  else if(mode==='round'){tx=Math.max(46,W/2-330);ty=H-170;tr=0}
+  else if(mode==='finale'){tx=W*.82;ty=H*.16;tr=-6}
+  else {tx=W*.72;ty=H*.4;tr=6}
+  const a=1-Math.exp((mode==='plunge'?-9:-2.6)*dt);mx+=(tx-mx)*a;my+=(ty-my)*a;mr+=(tr-mr)*a;
+  const bob=Math.sin(t*1.7)*6;$('mascot').style.transform=`translate3d(${(mx-32).toFixed(1)}px,${(my-32+bob).toFixed(1)}px,0) rotate(${(mr+Math.sin(t*1.1)*4).toFixed(1)}deg)`;
+  if(!reduce&&Math.random()<dt*.4)bubble(mx+18,my+bob-10);
+  if(G&&G.gold&&Math.random()<dt*2)sparks.push({x:mx+(Math.random()-.5)*20,y:my+bob+(Math.random()-.5)*16,vx:(Math.random()-.5)*20,vy:-10-Math.random()*20,r:2,life:.8,t:0,c:Math.random()<.5?'#ffd166':'#ffe9a8'});
+  // spotlight dim
+  const dimA=Math.max(0,Math.min(.9,(cam-120)/900));const dim=$('dim');dim.style.opacity=dimA.toFixed(2);if(dimA>0)dim.style.background=`radial-gradient(circle at ${mx|0}px ${my|0}px, transparent 80px, rgba(2,4,10,.72) 170px, rgba(2,4,10,.96) 360px)`;
+  requestAnimationFrame(frame);
+}
+const sparks=[];
+function pop(x,y,c,n){for(let i=0;i<n;i++)sparks.push({x,y,vx:(Math.random()-.5)*120,vy:(Math.random()-.8)*90,r:2+Math.random()*2,life:.6+Math.random()*.4,t:0,c})}
+function bubble(x,y){sparks.push({x,y,vx:(Math.random()-.5)*6,vy:-30-Math.random()*20,r:2,life:1.2,t:0,c:'rgba(200,235,255,.7)'})}
+requestAnimationFrame(frame);
+
+// ---------- mascot ----------
+const mimg=$('mimg');
+function react(cls){mimg.className='px';void mimg.offsetWidth;if(cls)mimg.classList.add(cls)}
+function blub(txt,color){const b=$('blub');b.textContent=txt;b.style.setProperty('--bc',color||'#ff5d8f');b.classList.remove('go');void b.offsetWidth;b.classList.add('go')}
+function setGold(on){$('mascot').classList.toggle('gold',on);mimg.src=on?'img/krill-gold.png':'img/krill.png'}
+$('mascot').addEventListener('click',()=>{react('roll');blub('뽀글!');setTimeout(()=>{if(!['faint','sad'].some(c=>mimg.classList.contains(c)))react(null)},1000)});
+
+// ---------- game state ----------
+let G=null,timer=null,deadline=0,locked=true,shown=0;
+const depthNow=()=>G?G.depth:0;
+function hudSet(){const sc=G.res.reduce((a,r)=>a+r.pt,0);$('sc').textContent=sc;[...$('dots').children].forEach((d,i)=>{const r=G.res[i];d.className=r?(r.ti>=0||r.self?'hit':''):(i===G.i?'on':'');if(r)d.style.setProperty('--c',r.self?SELF.c:r.ti>=0?T[r.ti].c:'#1b3050')})}
+function crank(to){const el=$('dep');const from=shown;const t0=performance.now();const dur=900;(function st(now){const k=Math.min(1,(now-t0)/dur);shown=Math.round(lerp(from,to,easeOut(k))/10)*10;el.textContent=shown.toLocaleString()+'m';if(k<1){el.classList.remove('crank');void el.offsetWidth;el.classList.add('crank');requestAnimationFrame(st)}})(t0)}
+function slam(){const el=$('sc');el.classList.remove('slam');void el.offsetWidth;el.classList.add('slam')}
+function flash(c,n,ms){const f=$('flash');let i=0;const go=()=>{f.style.transition='none';f.style.background=c;f.style.opacity='.42';requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition=`opacity ${ms}ms ease-out`;f.style.opacity='0'}));if(++i<n)setTimeout(go,ms*2.1)};go()}
+function zap(){const c=$('crt');c.classList.remove('zap');void c.offsetWidth;c.classList.add('zap')}
+function clearWorld(){world.querySelectorAll('.card,.landed,.tierline').forEach(e=>e.remove())}
+
+function start(daily){
+  const seed=daily?dayNo*7919+20261129:Math.floor(Math.random()*1e9);
+  G={daily,order:pick(rng(seed)),i:0,res:[],depth:0,gold:false,started:true};shown=0;$('dep').textContent='0m';setGold(false);react(null);
+  $('hud').classList.remove('off');$('surface').style.opacity='0';$('surface').style.pointerEvents='none';$('endModal').hidden=true;clearWorld();hudSet();
+  descend();
+}
+function descend(){
+  const pr=P[G.order[G.i]];
+  world.querySelectorAll('.landed').forEach(e=>{e.style.transition='opacity .6s';e.style.opacity='0';setTimeout(()=>e.remove(),650)});
+  world.querySelectorAll('.card,.tierline').forEach(e=>e.remove());
+  const card=document.createElement('div');card.className='card';card.style.top=(2*G.depth+14)+'px';card.style.animationDelay='.45s';
+  card.innerHTML=`<div class="rnd">PROMPT ${G.i+1} OF 7</div><div class="prompt"></div><div class="hint" id="hint">▼ 드문 답일수록 더 깊이 ▼</div>`;
+  card.querySelector('.prompt').textContent=pr.q;world.appendChild(card);G.card=card;
+  $('cnt').textContent=`PROMPT ${G.i+1}/7`;hudSet();
+  mode='descend';zap();$('dock').hidden=false;$('askBar').hidden=true;$('nextBar').hidden=true;
+  const target=G.depth-(70+Math.max(0,(H-card.offsetHeight-260)*.18))/2;
+  tweenCam(target,G.i===0?2400:1400,easeIO,()=>{mode='round';ask()});
+}
+function ask(){
+  locked=false;$('askBar').hidden=false;
+  const inp=$('ans');inp.value='';inp.disabled=false;$('go').disabled=false;setTimeout(()=>inp.focus(),60);
+  G.tried=new Set();G.lastRaw='';deadline=Date.now()+25000;clearInterval(timer);
+  timer=setInterval(()=>{const left=Math.max(0,deadline-Date.now());$('tbar').style.width=(left/250)+'%';const low=left<5000;$('timer').classList.toggle('low',low);$('edge').classList.toggle('on',low&&left>0);if(!left)resolve(null)},100);
+}
+let lastSub=0;
+function submit(){
+  if(locked||Date.now()-lastSub<200)return;lastSub=Date.now();
+  const pr=P[G.order[G.i]];const raw=$('ans').value.trim();if(!raw)return;
+  const k=clean(raw);const h=$('hint');
+  if(G.tried.has(k)){h.textContent='이미 써본 답이에요';h.className='hint kr bad';return}G.tried.add(k);
+  const hit=judge(pr,raw);
+  if(!hit){G.lastRaw=raw;h.className='hint kr bad';h.innerHTML=`“${esc(raw)}” — 목록에 없어요. 다시 써보세요.<br><button class="appeal" id="appeal">맞는 답인데요? 자진 인정하기 ✋</button>`;
+    const i=$('ans');i.classList.remove('jolt');void i.offsetWidth;i.classList.add('jolt');stage.classList.remove('jolt');void stage.offsetWidth;
+    react('sad');blub('?','#7d93b8');setTimeout(()=>{if(!locked)react(null)},1300);
+    $('appeal').onclick=()=>resolve({self:true,disp:raw});
+    i.select();return}
+  resolve(hit,raw);
+}
+function resolve(hit,raw){
+  if(locked)return;locked=true;clearInterval(timer);$('edge').classList.remove('on');
+  const pr=P[G.order[G.i]];$('ans').disabled=true;$('go').disabled=true;$('askBar').hidden=true;
+  const self=hit&&hit.self;const ti=hit&&!self?hit.ti:-1;const tier=self?SELF:ti>=0?T[ti]:null;const pt=tier?tier.pt:0;
+  const rec={q:pr.q,a:hit?hit.disp:(G.lastRaw||''),ti,pt,self:!!self};G.res.push(rec);
+  const from=G.depth,to=G.depth+pt*10;
+  if(!tier){ // miss
+    mode='landed';react('faint');blub('…','#7d93b8');
+    setTimeout(()=>{landedCard(pr,rec,from,null);next()},900);hudSet();return;
+  }
+  // tier lines below the card
+  const lines=[];if(!self)T.forEach((t,i)=>{const d=from+t.pt*10;const el=document.createElement('div');el.className='tierline';el.style.top=(2*d)+'px';el.style.setProperty('--tc',t.c);el.innerHTML=`<span class="tag"><img class="px" src="${t.img}" alt=""><b>${t.pt*10}m</b>${t.n}</span>`;world.appendChild(el);if(i<=ti)lines.push({d,el,c:t.c,passed:false})});
+  if(G.card)G.card.style.opacity='.55';
+  krillD=from;mode='plunge';react(null);blub('풍덩!',tier.c);
+  const dur=reduce?10:[2600,2400,2600,3000,3400,3800][self?2:ti];
+  setTimeout(()=>{landing={from,to,t0:performance.now(),dur,ease:ti>=3?easeIO:easeOut,lines,done:()=>{
+    G.depth=to;mode='landed';hudSet();slam();crank(G.depth);
+    if(ti===5){G.gold=true;setGold(true);flash('#ffd166',3,180)}else if(ti===4)flash('#9d7bff',1,300);else if(ti===3)flash('#ff5252',1,240);
+    react(tier.fx);blub(`+${pt}`,tier.c);pop(mx,my,tier.c,ti>=3?28:14);
+    world.querySelectorAll('.tierline').forEach(e=>{e.style.opacity='0';setTimeout(()=>e.remove(),600)});
+    landedCard(pr,rec,to,tier);next();
+  }}},450);
+}
+function landedCard(pr,rec,d,tier){
+  const el=document.createElement('div');el.className='landed'+(tier?'':' miss');el.style.setProperty('--tc',tier?tier.c:'#5b6b86');el.style.top=(2*d+60)+'px';
+  const sub=tier?tier.d:(rec.a?'목록에 없는 답이에요. 산호초에 닿지 못했어요.':'시계가 먼저 끝났어요.');
+  const more=T.map((t,i)=>{const l=pr.ex[i];if(!l||!l.length)return'';const body=i===5?`<span><button class="gem" data-g="${esc(l[0])}">보석 답 확인하기</button></span>`:`<span>${l.slice(0,4).map(esc).join(', ')}${l.length>4?` 외 ${l.length-4}개`:''}</span>`;return`<div style="--c:${t.c}"><b>${t.n}</b>${body}</div>`}).join('');
+  el.innerHTML=`${tier?`<img class="px icon" src="${tier.img}" alt="">`:'<span></span>'}<div class="tname">${tier?tier.n:'아무것도 못 낚았어요'}</div><div class="tans">${rec.a?'“'+esc(rec.a)+'”':'—'}</div><div class="tpts"><b>+${rec.pt} PTS</b>${rec.pt?` · ${(rec.pt*10).toLocaleString()}m 잠수`:''}</div><div class="tsub">${esc(sub)}</div><div class="more">${more}</div>`;
+  world.appendChild(el);
+  el.addEventListener('click',e=>{const b=e.target.closest('.gem');if(b)b.replaceWith(document.createTextNode(b.dataset.g))});
+  // keep the landed card in view
+  const want=d+30-(H*.18)/2;tweenCam(Math.max(cam,want),700,easeOut);
+}
+function next(){$('nextBar').hidden=false;$('next').textContent=G.i===6?'수면으로 떠오르기 ↑':'다음 문제 ↓';setTimeout(()=>$('next').focus(),80)}
+$('next').onclick=()=>{$('nextBar').hidden=true;if(G.i<6){G.i++;descend()}else finale()};
+function finale(){
+  mode='finale';$('dock').hidden=true;world.querySelectorAll('.card,.tierline').forEach(e=>e.remove());
+  if(G.daily&&G.order.length)store.set(KEY,G.res);
+  const d=Math.max(900,Math.min(5000,G.depth*1.2));
+  setTimeout(()=>tweenCam(-150,d,easeOut,()=>{world.querySelectorAll('.landed').forEach(e=>e.remove())}),300);
+  setTimeout(showEnd,600);
+}
+function showEnd(){
+  const pt=G.res.reduce((a,r)=>a+r.pt,0);const m=pt*10;const band=[...BANDS].reverse().find(b=>pt>=b[0]);
+  $('endTitle').textContent=G.daily?`DIVE #${dayNo} COMPLETE`:'DIVE COMPLETE';
+  $('endDepth').innerHTML=`${m.toLocaleString()}m`;
+  $('verdict').innerHTML=`<img class="px" src="${T[band[1]].img}" alt=""><div><b style="color:${T[band[1]].c}">${pt} / 700</b><br>${esc(band[2])}</div>`;
+  $('log').innerHTML=G.res.map(r=>{const t=r.self?SELF:r.ti>=0?T[r.ti]:null;return`<div>${t?`<img class="px" src="${t.img}" alt="">`:'<span>⬛</span>'}<span><span class="q">${esc(r.q)}</span>${r.a?esc(r.a):'무응답'}${t?` · <b style="color:${t.c}">${t.n}</b>`:''}</span><span class="p">+${r.pt}</span></div>`}).join('');
+  $('shareText').textContent=`심연 다이브 ${G.daily?'#'+dayNo:'∞'} 🦐\n${G.res.map(r=>r.self?SELF.e:r.ti>=0?T[r.ti].e:'⬛').join('')}\n${m.toLocaleString()}m · ${pt}/700`;
+  $('copy').textContent='결과 복사하기';$('endModal').hidden=false;$('hud').classList.add('off');
+  G.started=false;
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('shareText').textContent);$('copy').textContent='복사했어요!'}catch(e){$('copy').textContent='복사가 막혔어요 · 위 글을 길게 눌러 복사'}};
+function home(){$('endModal').hidden=true;$('hud').classList.add('off');$('dock').hidden=true;clearWorld();mode='intro';G=null;setGold(false);react(null);$('surface').style.opacity='1';$('surface').style.pointerEvents='';tweenCam(-150,600,easeOut);refreshDaily()}
+$('homeBtn').onclick=home;
+$('again').onclick=()=>start(false);
+$('freeBtn').onclick=()=>start(false);
+$('dailyBtn').onclick=()=>{const saved=store.get(KEY);if(saved){G={daily:true,res:saved,i:6,order:[],depth:saved.reduce((a,r)=>a+r.pt*10,0),started:false};showEnd()}else start(true)};
+$('howBtn').onclick=()=>{$('howModal').hidden=false};$('howClose').onclick=()=>{$('howModal').hidden=true};
+function refreshDaily(){if(store.get(KEY))$('dailyBtn').textContent=`오늘의 결과 보기 #${dayNo}`}
+refreshDaily();
+$('go').onclick=submit;
+let pend=false;const inp=$('ans');
+inp.addEventListener('keydown',e=>{if(e.key==='Enter'){if(e.isComposing||e.keyCode===229){pend=true;return}e.preventDefault();submit()}});
+inp.addEventListener('compositionend',()=>{if(pend){pend=false;setTimeout(submit,0)}});
+}
+</script>
+</body>
+</html>
