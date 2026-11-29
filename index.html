@@ -64,6 +64,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-ev
 .hint{font-family:var(--px);color:var(--mu);letter-spacing:.12em;font-size:17px}
 .hint.kr{font-family:var(--kr);font-size:13px;letter-spacing:0}
 .hint.bad{color:var(--pk)}
+.sugs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.sug{min-height:38px;padding:4px 12px;font-size:15px;background:var(--gd);color:#1a1200;box-shadow:0 0 0 2px var(--bg),0 3px 0 2px #8a6a10}
+.sug.no{background:#0b1526;color:var(--mu);box-shadow:0 0 0 1px var(--bd)}
 .appeal{margin-top:8px;min-height:34px;padding:4px 10px;font-size:13px;background:#0b1526;color:var(--gd);box-shadow:0 0 0 1px #ffd16666}
 
 .tierline{position:absolute;left:8px;right:54px;height:0;border-top:2px dashed #7d93b85c;z-index:2;transition:opacity .5s}
@@ -238,10 +241,10 @@ input:focus{border-color:var(--cy);outline:none}
   <div class="modal" id="howModal" hidden>
     <div class="panel">
       <h2>HOW TO DIVE</h2>
-      <p style="margin:6px 0 0">문제마다 정답을 하나 쓰세요. 정답이면 뭐든 인정되지만, 남들이 잘 안 떠올리는 답일수록 크릴이 더 깊이 가라앉아요. 1점 = 10m, 문제당 25초. 목록에 없는 답은 시간 안에 다시 써도 돼요.</p>
+      <p style="margin:6px 0 0">문제마다 정답을 하나 쓰세요. 정답이면 뭐든 인정되지만, 남들이 잘 안 떠올리는 답일수록 크릴이 더 깊이 가라앉아요. 1점 = 10m, 문제당 25초. 오타나 비슷한 답을 쓰면 "혹시 이 답인가요?" 하고 먼저 물어봐요. 목록에 없는 답은 시간 안에 다시 써도 돼요.</p>
       <p class="fathom">TIERS</p>
       <ul class="tiers" id="tierList"></ul>
-      <p class="note">Korillion은 krillion.io를 한국어로 옮긴 비공식 팬메이드 게임이에요. 티어는 한국어 텍스트 빈도 데이터(wordfreq)로 순위를 매기고 직접 검토해서 정했어요. 답은 다이브가 끝난 뒤에 공개돼요. 글꼴: 갈무리, VT323 (SIL OFL).</p>
+      <p class="note">Korillion은 krillion.io를 한국어로 옮긴 비공식 팬메이드 게임이에요. 티어는 한국어 텍스트 빈도 데이터(wordfreq)로 순위를 매기고 직접 검토해서 정했어요. 드라마·가수·아이돌·섬·산 같은 문제는 한국어 위키백과 분류에서 정답을 더 모았어요. 답은 다이브가 끝난 뒤에 공개돼요. 글꼴: 갈무리, VT323 (SIL OFL).</p>
       <div class="pbtns"><button id="howClose">알겠어요</button></div>
     </div>
   </div>
@@ -290,12 +293,16 @@ function judge(pr,input){
   const k=strip(raw,pr.x);
   if(pr.map.has(raw))return pr.map.get(raw);
   if(pr.map.has(k))return pr.map.get(k);
-  // 오타 보정 (자모 단위)
-  const j=jamo(k);const lim=j.length>=14?3:j.length>=9?2:j.length>=4?1:0;
-  if(lim){let best=null,bd=99;for(const v of pr.map.values()){if(v.j.length<4)continue;const d=lev(j,v.j,lim);if(d<bd||(d===bd&&best&&v.ti>best.ti)){bd=d;best=v}}if(bd<=lim)return best}
-  // 앞뒤로 말을 덧붙인 경우 (예: '농심신라면')
-  if(raw.length>=3){let best=null;for(const [key,v] of pr.map){if(key.length>=3&&(raw.includes(key)||k.includes(key))&&(!best||key.length>best.key.length))best={key,v}}if(best)return best.v}
   return null;
+}
+// 정확히 일치하지 않을 때: 비슷한 정답 후보 (자모 단위 오타 + 덧붙인 말)
+function suggest(pr,input){
+  const raw=clean(input);if(!raw)return[];const k=strip(raw,pr.x);
+  const j=jamo(k);const lim=j.length>=14?4:j.length>=8?3:j.length>=6?2:j.length>=3?1:0;
+  const cand=new Map();
+  if(lim)for(const v of pr.map.values()){if(v.j.length<3)continue;const d=lev(j,v.j,lim);if(d<=lim){const sc=d-(v.ti*0.01);const o=cand.get(v.disp);if(!o||sc<o.sc)cand.set(v.disp,{v,sc})}}
+  if(raw.length>=2)for(const [key,v] of pr.map){if(key.length>=2&&key.length>=raw.length*0.4&&(raw.includes(key)||k.includes(key)||(raw.length>=3&&key.includes(raw))||(raw.length>=2&&key.startsWith(raw)))){const sc=1.5-Math.min(key.length,raw.length)/Math.max(key.length,raw.length);const o=cand.get(v.disp);if(!o||sc<o.sc)cand.set(v.disp,{v,sc})}}
+  return [...cand.values()].sort((a,b)=>a.sc-b.sc).slice(0,3).map(c=>c.v);
 }
 
 // ---------- date / storage ----------
@@ -428,12 +435,21 @@ function submit(){
   const k=clean(raw);const h=$('hint');
   if(G.tried.has(k)){h.textContent='이미 써본 답이에요';h.className='hint kr bad';return}G.tried.add(k);
   const hit=judge(pr,raw);
-  if(!hit){G.lastRaw=raw;h.className='hint kr bad';h.innerHTML=`“${esc(raw)}” — 목록에 없어요. 다시 써보세요.<br><button class="appeal" id="appeal">맞는 답인데요? 자진 인정하기 ✋</button>`;
-    const i=$('ans');i.classList.remove('jolt');void i.offsetWidth;i.classList.add('jolt');stage.classList.remove('jolt');void stage.offsetWidth;
-    react('sad');blub('?','#7d93b8');setTimeout(()=>{if(!locked)react(null)},1300);
-    $('appeal').onclick=()=>resolve({self:true,disp:raw});
-    i.select();return}
+  if(!hit){const sug=suggest(pr,raw);if(sug.length){G.lastRaw=raw;h.className='hint kr';
+      h.innerHTML=`“${esc(raw)}” — 혹시 이 답인가요?<div class="sugs">${sug.map((v,i)=>`<button class="sug" data-i="${i}">${esc(v.disp)}</button>`).join('')}<button class="sug no" data-i="-1">아니요</button></div>`;
+      h.querySelectorAll('.sug').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i>=0){resolve(sug[i],raw)}else{reject(raw)}});
+      react(null);blub('?','#ffd166');return}
+    reject(raw);return}
   resolve(hit,raw);
+}
+function reject(raw){
+  if(locked)return;
+  const h=$('hint'),i=$('ans');G.lastRaw=raw;h.className='hint kr bad';
+  h.innerHTML=`“${esc(raw)}” — 목록에 없어요. 다시 써보세요.<br><button class="appeal" id="appeal">맞는 답인데요? 자진 인정하기 ✋</button>`;
+  i.classList.remove('jolt');void i.offsetWidth;i.classList.add('jolt');
+  react('sad');blub('?','#7d93b8');setTimeout(()=>{if(!locked)react(null)},1300);
+  $('appeal').onclick=()=>resolve({self:true,disp:raw});
+  i.focus();i.select();
 }
 function resolve(hit,raw){
   if(locked)return;locked=true;clearInterval(timer);$('edge').classList.remove('on');
