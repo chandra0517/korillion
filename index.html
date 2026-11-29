@@ -108,9 +108,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-ev
 .mascot .halo{position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,#ffedaab8 0%,#ffd1664d 42%,#ffc45400 72%);opacity:0;transform:scale(.8)}
 .mascot.gold .halo{opacity:.6;animation:goldb 2.6s var(--io) infinite}
 .mascot .body{width:100%;height:100%;animation:swim 2.6s var(--io) infinite}
-.mascot .frames{width:100%;height:100%;background:url(img/krill-sheet.png) 0 0/600% 100% no-repeat;image-rendering:pixelated;filter:drop-shadow(0 0 12px #ff5d8f73);animation:paddle .62s steps(6) infinite}
-.mascot.fast .frames{animation-duration:.32s}
-.mascot.gold .frames{background-image:url(img/krill-gold-sheet.png);filter:drop-shadow(0 0 12px #ffd166b0)}
+.mascot .body img{width:100%;height:100%;filter:drop-shadow(0 0 12px #ff5d8f73)}
+.mascot.gold .body img{filter:drop-shadow(0 0 12px #ffd166b0)}
 .mascot .body.chomp{animation:chomp .9s cubic-bezier(.3,.1,.3,1)}
 .mascot .body.roll{animation:roll .95s cubic-bezier(.3,.1,.3,1)}
 .mascot .body.dart{animation:dart .85s var(--io)}
@@ -161,7 +160,7 @@ input:focus{border-color:var(--cy);outline:none}
 .pbtns{display:grid;gap:14px;margin-top:6px}
 .boot{position:fixed;inset:0;z-index:60;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:12px;transition:opacity .5s}
 .boot.out{opacity:0;pointer-events:none}
-.boot .bk{width:64px;height:64px;background:url(img/krill-sheet.png) 0 0/600% 100%;image-rendering:pixelated;animation:paddle .62s steps(6) infinite,bootbob 2.4s var(--io) infinite;filter:drop-shadow(0 0 12px #ff5d8f73)}
+.boot .bk{width:64px;height:64px;background:url(img/krill.png) 0 0/100% 100%;image-rendering:pixelated;animation:bootbob 2.4s cubic-bezier(.65,0,.35,1) infinite;filter:drop-shadow(0 0 12px #ff5d8f73)}
 .boot img{width:64px;height:64px;animation:bootbob 2.4s var(--io) infinite;filter:drop-shadow(0 0 12px #ff5d8f73)}
 .boot p{margin:0;font-family:var(--kr);color:var(--mu);letter-spacing:.2em;font-size:14px}
 .note{font-size:12px;color:var(--mu);margin:10px 0 0}
@@ -224,7 +223,7 @@ input:focus{border-color:var(--cy);outline:none}
     <div class="mid"><div class="dots" id="dots"></div><div class="cnt" id="cnt">SURFACE</div></div>
     <div class="pod scpod"><div class="label">SCORE</div><div class="sc" id="sc">0</div></div>
   </div>
-  <div class="mascot" id="mascot" title="크릴 친구" role="img" aria-label="크릴"><div class="halo"></div><div class="body" id="mimg"><div class="frames" id="frames"></div></div><span class="blub" id="blub">뽀글!</span></div>
+  <div class="mascot" id="mascot" title="크릴 친구" role="img" aria-label="크릴"><div class="halo"></div><div class="body" id="mimg"><img class="px" id="kimg" src="img/krill.png" alt=""></div><span class="blub" id="blub">뽀글!</span></div>
   <div class="dock" id="dock" hidden>
     <div id="askBar">
       <div class="timer" id="timer"><i id="tbar"></i></div>
@@ -366,10 +365,10 @@ function frame(now){
   else if(mode==='finale'){tx=W*.82;ty=H*.16;tr=-6}
   else {tx=W*.72;ty=H*.4;tr=6}
   // critically damped spring toward the target
-  const om=mode==='plunge'?16:5.5;const ax=om*om*(tx-mx)-2*om*mvx,ay=om*om*(ty-my)-2*om*mvy;mvx+=ax*dt;mvy+=ay*dt;mx+=mvx*dt;my+=mvy*dt;
-  const tilt=Math.max(-28,Math.min(28,mvy*.05))-Math.max(-14,Math.min(14,mvx*.03));mr+=((tr+tilt)-mr)*(1-Math.exp(-7*dt));
-  const speed=Math.hypot(mvx,mvy);$('mascot').classList.toggle('fast',speed>120||mode==='plunge');
-  const bob=Math.sin(t*1.7)*(mode==='plunge'?2:6);$('mascot').style.transform=`translate3d(${(mx-32).toFixed(1)}px,${(my-32+bob).toFixed(1)}px,0) rotate(${(mr+Math.sin(t*1.1)*3).toFixed(1)}deg)`;
+  // same easing as the original: exponential approach, gentle bob and sway
+  const px0=mx,py0=my;const k=1-Math.exp((mode==='plunge'?-4.6:-2.6)*dt);mx+=(tx-mx)*k;my+=(ty-my)*k;mr+=(tr-mr)*k;
+  const speed=Math.hypot(mx-px0,my-py0)/Math.max(dt,.001);
+  const bob=Math.sin(t*1.7)*6;$('mascot').style.transform=`translate3d(${(mx-32).toFixed(1)}px,${(my-32+bob).toFixed(1)}px,0) rotate(${(mr+Math.sin(t*1.1)*4).toFixed(1)}deg)`;
   if(!reduce&&Math.random()<dt*(.4+speed/120))bubble(mx+16+(Math.random()-.5)*10,my+bob-12);
   if(G&&G.gold&&Math.random()<dt*2)sparks.push({x:mx+(Math.random()-.5)*20,y:my+bob+(Math.random()-.5)*16,vx:(Math.random()-.5)*20,vy:-10-Math.random()*20,r:2,life:.8,t:0,c:Math.random()<.5?'#ffd166':'#ffe9a8'});
   // spotlight dim
@@ -385,7 +384,7 @@ requestAnimationFrame(frame);
 const mimg=$('mimg');
 function react(cls){mimg.className='body';void mimg.offsetWidth;if(cls)mimg.classList.add(cls)}
 function blub(txt,color){const b=$('blub');b.textContent=txt;b.style.setProperty('--bc',color||'#ff5d8f');b.classList.remove('go');void b.offsetWidth;b.classList.add('go')}
-function setGold(on){$('mascot').classList.toggle('gold',on)}
+function setGold(on){$('mascot').classList.toggle('gold',on);$('kimg').src=on?'img/krill-gold.png':'img/krill.png'}
 $('mascot').addEventListener('click',()=>{react('roll');blub('뽀글!');setTimeout(()=>{if(!['faint','sad'].some(c=>mimg.classList.contains(c)))react(null)},1000)});
 
 // ---------- game state ----------
