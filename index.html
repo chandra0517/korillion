@@ -154,6 +154,7 @@ input:focus{border-color:var(--cy);outline:none}
 .log summary::-webkit-details-marker{display:none}
 .log summary:after{content:'▾';grid-column:3;justify-self:end;color:var(--mu);font-size:12px;margin-top:-2px}
 .log details[open] summary:after{content:'▴'}
+.tot{color:var(--mu);font-size:12px;margin-bottom:2px}
 .answers{display:grid;gap:5px;padding:2px 0 12px 34px;font-size:13px}
 .ar{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px}.ar b{color:var(--c)}.ar span{color:#b9c9e4}
 .log img{width:24px;height:24px}
@@ -406,7 +407,9 @@ function clearWorld(){world.querySelectorAll('.card,.landed,.tierline').forEach(
 
 function start(daily){
   const seed=daily?dayNo*7919+20261129:Math.floor(Math.random()*1e9);
-  G={daily,order:pick(rng(seed)),i:0,res:[],depth:0,gold:false,started:true};shown=0;$('dep').textContent='0m';setGold(false);react(null);
+  let order=pick(rng(seed));
+  if(!daily){const seen=new Set(store.get('korillion-seen')||[]);const idx=[...P.keys()].filter(i=>!seen.has(i));const r=rng(seed);for(let i=idx.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}order=idx.length>=7?idx.slice(0,7):order;const ns=[...seen,...order];store.set('korillion-seen',ns.length>P.length-7?order:ns)}
+  G={daily,order,i:0,res:[],depth:0,gold:false,started:true};shown=0;$('dep').textContent='0m';setGold(false);react(null);
   $('hud').classList.remove('off');$('surface').style.opacity='0';$('surface').style.pointerEvents='none';$('endModal').hidden=true;clearWorld();hudSet();
   descend();
 }
@@ -498,7 +501,7 @@ function showEnd(){
   $('verdict').innerHTML=`<img class="px" src="${T[band[1]].img}" alt=""><div><b style="color:${T[band[1]].c}">${pt} / 700</b><br>${esc(band[2])}</div>`;
   $('log').innerHTML=G.res.map((r,i)=>{const t=r.self?SELF:r.ti>=0?T[r.ti]:null;const pr=P.find(p=>p.q===r.q);
     const ans=pr?T.map((tt,k)=>{const l=pr.ex[k];if(!l||!l.length)return'';return`<div class="ar" style="--c:${tt.c}"><b>${tt.n}</b><span>${l.slice(0,k===4?30:k===3?24:12).map(esc).join(', ')}${l.length>(k===4?30:k===3?24:12)?` 외 ${l.length-(k===4?30:k===3?24:12)}개`:''}</span></div>`}).join(''):'';
-    return`<details><summary>${t?`<img class="px" src="${t.img}" alt="">`:'<span>⬛</span>'}<span><span class="q">${esc(r.q)}</span>${r.a?esc(r.a):'무응답'}${t?` · <b style="color:${t.c}">${t.n}</b>`:''}</span><span class="p">+${r.pt}</span></summary><div class="answers">${ans}</div></details>`}).join('');
+    return`<details><summary>${t?`<img class="px" src="${t.img}" alt="">`:'<span>⬛</span>'}<span><span class="q">${esc(r.q)}</span>${r.a?esc(r.a):'무응답'}${t?` · <b style="color:${t.c}">${t.n}</b>`:''}</span><span class="p">+${r.pt}</span></summary><div class="answers">${pr?`<div class="tot">이 문제의 정답 총 ${pr.map.size? [...new Set([...pr.map.values()].map(v=>v.disp))].length.toLocaleString():0}개</div>`:''}${ans}</div></details>`}).join('');
   $('shareText').textContent=`Korillion ${G.daily?'#'+dayNo:'∞'} 🦐\n${G.res.map(r=>r.self?SELF.e:r.ti>=0?T[r.ti].e:'⬛').join('')}\n${m.toLocaleString()}m · ${pt}/700`;
   $('copy').textContent='결과 복사하기';$('endModal').hidden=false;$('hud').classList.add('off');
   G.started=false;
